@@ -601,8 +601,12 @@ func vhostCmd(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(stdout, "added %s, host key %s\n", name, auth.Fingerprint(s.PublicKey()))
-		fmt.Fprintf(stdout, "Next: helpbuoy-server info --vhost %s --company \"...\" --phone \"...\"\n", name)
-		fmt.Fprintf(stdout, "and:  helpbuoy-server techie add --vhost %s NAME 'ssh-ed25519 ...'\n", name)
+		where := "--vhost " + name
+		if *state.vhosts != "" {
+			where += " --vhosts " + *state.vhosts
+		}
+		fmt.Fprintf(stdout, "Next: helpbuoy-server info %s --company \"...\" --phone \"...\"\n", where)
+		fmt.Fprintf(stdout, "and:  helpbuoy-server techie add %s NAME 'ssh-ed25519 ...'\n", where)
 		return nil
 	}
 	return fmt.Errorf("%w: vhost list | vhost add|stop|start|purge NAME", errUsage)

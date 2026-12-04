@@ -116,7 +116,8 @@ func TestAdmin(t *testing.T) {
 	if out := runOK(t, "techie", "list", "--state", dir); strings.Contains(out, hfp) || !strings.Contains(out, hfp2) {
 		t.Errorf("techie list after remove-key:\n%s", out)
 	}
-	runOK(t, "techie", "add-key", "alice", hl, "--state", dir)
+	// A key pasted without quotes works too.
+	runOK(t, append([]string{"techie", "add-key", "--state", dir, "alice"}, strings.Fields(hl)...)...)
 
 	// Computers are registered by techies through the server; simulate that.
 	cl, cfp := keyLine(t, "anna@PC")

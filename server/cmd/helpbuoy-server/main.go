@@ -91,10 +91,36 @@ commands:
 
 Every command except version takes --state DIR (default: $HELPBUOY_SERVER_STATE,
 else the per-user data directory). serve takes its mode and listen address from
-$HELPBUOY_SERVER_MODE and $HELPBUOY_SERVER_LISTEN when the flags are left out. With virtual hosts, the commands take
---vhosts DIR (default: $HELPBUOY_SERVER_VHOSTS) and --vhost NAME instead, to work
-on one virtual host. To remove a virtual host, delete its directory; a running
-server drops it within a second.
+$HELPBUOY_SERVER_MODE and $HELPBUOY_SERVER_LISTEN when the flags are left out.
+
+virtual hosts:
+  One server in http or https mode can serve many helpdesks, each on its own path:
+  users type host/acme for the virtual host acme. Each one is a subdirectory of the
+  --vhosts directory, with its own host key, techies, computers, customers, company
+  details, limit and log.
+
+  Every command that works on a helpdesk (techie, computer, customer, other, info,
+  limit, hostkey, log) then takes --vhost NAME to pick one, and --vhosts DIR instead
+  of --state DIR. Set $HELPBUOY_SERVER_VHOSTS to leave out --vhosts DIR.
+
+  Set up a virtual host and give its techies their keys:
+    export HELPBUOY_SERVER_VHOSTS=/var/lib/helpbuoy-server/vhosts
+    helpbuoy-server vhost add acme
+    helpbuoy-server info --vhost acme --company "Acme" --phone "+1 234 567 890"
+    helpbuoy-server techie add --vhost acme alice 'ssh-ed25519 AAAA...'
+    helpbuoy-server techie add-key --vhost acme alice 'ssh-ed25519 BBBB...'
+    helpbuoy-server techie list --vhost acme
+
+  Take it offline, bring it back, or delete it for good (only once stopped):
+    export HELPBUOY_SERVER_STOPPED=/var/lib/helpbuoy-server/stopped
+    helpbuoy-server vhost stop acme
+    helpbuoy-server vhost start acme
+    helpbuoy-server vhost purge acme
+
+  A running server picks up all of this within a second, except hostkey --new.
+  With the Debian package, use "sudo helpbuoy-serverctl" instead of "helpbuoy-server":
+  it runs as the service user and takes both directories from
+  /etc/default/helpbuoy-server, so the exports are not needed.
 `
 
 // errUsage marks errors in the command line.
@@ -231,14 +257,16 @@ func techieCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		tw.Flush()
 	case "add", "add-key":
-		if len(pos) != 2 {
+		if len(pos) < 2 {
 			return fmt.Errorf("%w: techie %s NAME 'ssh-ed25519 ...'", errUsage, args[0])
 		}
+		// A key pasted without quotes arrives as several arguments.
+		key := strings.Join(pos[1:], " ")
 		_, _, err := st.Update(func(s *store.State) error {
 			if args[0] == "add-key" {
-				return s.AddTechieKey(pos[0], pos[1])
+				return s.AddTechieKey(pos[0], key)
 			}
-			err := s.AddTechie(pos[0], pos[1])
+			err := s.AddTechie(pos[0], key)
 			if err != nil && slices.ContainsFunc(s.Techies, func(h store.Techie) bool { return h.Name == strings.TrimSpace(pos[0]) }) {
 				err = fmt.Errorf("%w; use techie add-key to give it another key", err)
 			}
@@ -247,7 +275,7 @@ func techieCmd(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		k, _, _ := auth.ParseKey(pos[1])
+		k, _, _ := auth.ParseKey(key)
 		if args[0] == "add-key" {
 			fmt.Fprintf(stdout, "added key %s to techie %s\n", auth.Fingerprint(k), pos[0])
 		} else {
